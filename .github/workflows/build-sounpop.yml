@@ -1,0 +1,73 @@
+name: Build SounPop by Cihuy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Fetch GPL-licensed Android base
+        uses: actions/checkout@v4
+        with:
+          repository: oktanon/stickers-audio
+          ref: dev
+          path: native
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Apply SounPop branding and retain attribution
+        working-directory: native
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          s, n = re.subn(r'(<application\b[^>]*?android:label=")[^"]+(")', r'\g<1>SounPop by Cihuy\2', s, count=1, flags=re.S)
+          assert n == 1, 'Application label not found; inspect upstream manifest'
+          s, n = re.subn(r'(<application\b[^>]*?android:icon=")[^"]+(")', r'\g<1>@drawable/sounpop_icon\2', s, count=1, flags=re.S)
+          assert n == 1, 'Application icon not found'
+          p.write_text(s)
+          icon = Path('android/app/src/main/res/drawable/sounpop_icon.xml')
+          icon.parent.mkdir(parents=True, exist_ok=True)
+          icon.write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#10151E" android:pathData="M0,0H108V108H0Z"/>
+            <path android:fillColor="#A9FF70" android:pathData="M23,30Q23,22 31,22H77Q85,22 85,30V68Q85,76 77,76H51L35,87V76H31Q23,76 23,68Z"/>
+            <path android:strokeColor="#10151E" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M35,45V53M44,39V59M53,33V65M62,39V59M71,45V53"/>
+            <path android:fillColor="#C0AAFF" android:pathData="M82,14L85,22L94,25L85,28L82,36L79,28L70,25L79,22Z"/>
+          </vector>''')
+          api = Path('lib/src/api_keys.dart')
+          if not api.exists(): api.write_text('String fontsKey = "";\n')
+          Path('SOUNPOP-NOTICE.md').write_text('SounPop by Cihuy: experimental rebranding of Stickers Audio by oktanon, based on lolocomotive/stickers. GPL-3.0; retain upstream LICENSE and credits. Launcher name and icon modified; native sticker engine unchanged. No official WhatsApp affiliation. Use a test account.\nUpstream: https://github.com/oktanon/stickers-audio\n')
+          PY
+          git rev-parse HEAD > SOUNPOP-UPSTREAM-COMMIT.txt
+          # Include complete modified tracked source and newly created branding in source artifact.
+          git add -A
+          git add -f lib/src/api_keys.dart
+          git -c user.name='SounPop build' -c user.email='build@invalid.example' commit -m 'Apply SounPop by Cihuy branding'
+          git archive --format=zip --output=../SounPop-by-Cihuy-source.zip HEAD
+      - name: Install Android SDK components
+        run: |
+          sdkmanager 'platforms;android-36' 'ndk;29.0.14206865' 'cmake;3.22.1'
+      - name: Compile ARM64 APK
+        working-directory: native
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk ../SounPop-by-Cihuy-arm64.apk
+      - name: Upload APK and GPL source
+        uses: actions/upload-artifact@v4
+        with:
+          name: SounPop-by-Cihuy
+          path: |
+            SounPop-by-Cihuy-arm64.apk
+            SounPop-by-Cihuy-source.zip
+          if-no-files-found: error
