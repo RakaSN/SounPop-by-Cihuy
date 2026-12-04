@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Fetch GPL-licensed Android base
@@ -54,9 +54,12 @@ jobs:
           git add -f lib/src/api_keys.dart
           git -c user.name='SounPop build' -c user.email='build@invalid.example' commit -m 'Apply SounPop by Cihuy branding'
           git archive --format=zip --output=../SounPop-by-Cihuy-source.zip HEAD
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
       - name: Install Android SDK components
         run: |
-          sdkmanager 'platforms;android-36' 'ndk;29.0.14206865' 'cmake;3.22.1'
+          sdkmanager --version
+          sdkmanager --install 'platforms;android-36' 'ndk;29.0.14206865' 'cmake;3.22.1'
       - name: Compile ARM64 APK
         working-directory: native
         run: |
